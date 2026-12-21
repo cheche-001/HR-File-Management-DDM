@@ -3,12 +3,14 @@ import { Bell, CalendarDays, ChevronDown, LogOut, Search, Settings } from "lucid
 import { Brand } from "./Brand";
 import { Avatar } from "./Avatar";
 import { logout } from "@/lib/actions";
-import { recentActivity } from "@/lib/data";
+import { getAdminProfile, recentActivity } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
 import type { AdminSession } from "@/lib/auth";
 
 export async function Topbar({ admin }: { admin: AdminSession }) {
-  const activity = await recentActivity(6);
+  const [activity, profile] = await Promise.all([recentActivity(6), getAdminProfile(admin.id)]);
+  const name = profile?.name ?? admin.name;
+  const title = profile?.title ?? admin.title;
   const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "Africa/Lagos" });
   return (
     <div className="flex min-w-0 flex-1 items-center gap-4">
@@ -47,16 +49,16 @@ export async function Topbar({ admin }: { admin: AdminSession }) {
         </div>
         <details className="relative">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-gray-100">
-            <Avatar name={admin.name} size={36} />
+            <Avatar name={name} src={profile?.photo_url} size={36} />
             <span className="hidden text-sm font-medium lg:inline">
-              {admin.name} - {admin.title}
+              {name} - {title}
             </span>
             <ChevronDown className="h-4 w-4 text-gray-500" />
           </summary>
           <div className="absolute right-0 z-40 mt-2 w-56 rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl">
             <div className="px-3 py-2 text-xs text-gray-500">{admin.email}</div>
             <Link href="/settings" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-gray-50">
-              <Settings className="h-4 w-4" /> Admin Settings
+              <Settings className="h-4 w-4" /> My Profile & Settings
             </Link>
             <form action={logout}>
               <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-brand hover:bg-brand-tint">

@@ -6,15 +6,16 @@ import { Upload, RefreshCw } from "lucide-react";
 import { MAX_UPLOAD_BYTES } from "@/lib/types";
 
 type Props = {
-  employeeId: number;
-  category: string;
+  employeeId?: number;
+  category?: string;
+  endpoint?: string;
   accept?: string;
   label?: string;
   replace?: boolean;
   compact?: boolean;
 };
 
-export function FileUploader({ employeeId, category, accept = ".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp", label, replace, compact }: Props) {
+export function FileUploader({ employeeId, category = "other", endpoint = "/api/documents", accept = ".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp", label, replace, compact }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [progress, setProgress] = useState<number | null>(null);
@@ -30,11 +31,11 @@ export function FileUploader({ employeeId, category, accept = ".pdf,.doc,.docx,.
       return;
     }
     const fd = new FormData();
-    fd.append("employeeId", String(employeeId));
+    if (employeeId) fd.append("employeeId", String(employeeId));
     fd.append("category", category);
     fd.append("file", file);
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/documents");
+    xhr.open("POST", endpoint);
     xhr.upload.onprogress = (e) => e.lengthComputable && setProgress(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
       setProgress(null);

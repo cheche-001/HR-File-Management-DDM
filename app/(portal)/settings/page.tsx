@@ -1,18 +1,42 @@
-import { sql } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { PageHeader } from "@/components/PageHeader";
 import { ActionForm } from "@/components/ActionForm";
 import { Field } from "@/components/Fields";
-import { addAdmin, changePassword } from "@/lib/actions";
+import { addAdmin, changePassword, updateProfile } from "@/lib/actions";
+import { listAdmins } from "@/lib/data";
+import { Avatar } from "@/components/Avatar";
+import { ProfilePhotoUploader, RemovePhotoButton } from "./ProfilePhoto";
 import { RemoveAdminButton } from "./RemoveAdminButton";
 import { fmtDate } from "@/lib/format";
 
 export default async function SettingsPage() {
   const me = await requireAdmin();
-  const admins = (await sql`SELECT id, email, name, title, created_at FROM admins ORDER BY id`) as { id: number; email: string; name: string; title: string; created_at: string }[];
+  const admins = await listAdmins();
+  const mine = admins.find((a) => a.id === me.id);
   return (
     <>
       <PageHeader title="Admin Settings" subtitle="Manage HR administrator accounts. Only administrators can sign in to this portal." />
+      <section className="card mb-6 min-w-0 p-5">
+        <h2 className="mb-4 font-semibold">My Profile</h2>
+        <div className="flex flex-col gap-6 md:flex-row md:items-start">
+          <div className="flex flex-col items-center gap-3 md:w-56">
+            <Avatar name={mine?.name ?? me.name} src={mine?.photo_url} size={128} />
+            <ProfilePhotoUploader hasPhoto={!!mine?.photo_url} />
+            {mine?.photo_url && <RemovePhotoButton />}
+            <p className="text-center text-xs text-gray-400">JPEG, PNG or WebP, up to 2 MB. Shown in the top bar.</p>
+          </div>
+          <ActionForm action={updateProfile} submitLabel="Save Profile" className="flex-1">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Full name" name="name" required defaultValue={mine?.name ?? me.name} />
+              <Field label="Title" name="title" defaultValue={mine?.title ?? me.title} placeholder="HR Director" />
+              <div className="sm:col-span-2">
+                <div className="label">Sign-in email</div>
+                <div className="mt-1 text-sm">{me.email}</div>
+              </div>
+            </div>
+          </ActionForm>
+        </div>
+      </section>
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <section className="card min-w-0 p-5">
           <h2 className="mb-1 font-semibold">HR Administrators</h2>
@@ -20,6 +44,7 @@ export default async function SettingsPage() {
           <ul className="divide-y divide-gray-100">
             {admins.map((a) => (
               <li key={a.id} className="flex items-center gap-3 py-3">
+                <Avatar name={a.name} src={a.photo_url} size={36} />
                 <div className="flex-1">
                   <div className="font-medium">{a.name} <span className="text-sm font-normal text-gray-500">· {a.title}</span></div>
                   <div className="text-xs text-gray-500">{a.email} · added {fmtDate(a.created_at)}</div>

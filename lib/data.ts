@@ -75,3 +75,17 @@ export type Training = { id: number; employee_id: number; title: string; provide
 export type LeaveRecord = { id: number; employee_id: number; leave_type: string; start_date: string; end_date: string; days: number; status: string; notes: string | null };
 export type Review = { id: number; employee_id: number; review_date: string; rating: string; reviewer: string | null; comments: string | null; document_id: number | null };
 export type Activity = { id: number; employee_id: number | null; actor: string | null; action: string; created_at: string };
+
+export type AdminProfile = { id: number; email: string; name: string; title: string; photo_url: string | null; created_at: string };
+
+export async function listAdmins() {
+  const rows = (await sql`
+    SELECT id, email, name, title, created_at,
+      CASE WHEN photo_data IS NULL THEN NULL ELSE '/api/admin-photo/' || id || '?v=' || extract(epoch FROM photo_updated_at)::bigint END AS photo_url
+    FROM admins ORDER BY id`) as AdminProfile[];
+  return rows;
+}
+
+export async function getAdminProfile(id: number) {
+  return (await listAdmins()).find((a) => a.id === id) ?? null;
+}

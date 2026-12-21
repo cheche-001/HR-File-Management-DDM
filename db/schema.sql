@@ -7,8 +7,12 @@ CREATE TABLE IF NOT EXISTS admins (
   name text NOT NULL,
   title text NOT NULL DEFAULT 'HR Director',
   password_hash text NOT NULL,
+  photo_data bytea,
+  photo_mime text,
+  photo_updated_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS photo_data bytea, ADD COLUMN IF NOT EXISTS photo_mime text, ADD COLUMN IF NOT EXISTS photo_updated_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS employees (
   id serial PRIMARY KEY,

@@ -320,3 +320,15 @@ export async function removeAdmin(id: number) {
   await sql`DELETE FROM admins WHERE id = ${id}`;
   revalidatePath("/settings");
 }
+
+export async function updateProfile(_: ActionState, form: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  const name = str(form, "name");
+  const title = str(form, "title") || "HR Administrator";
+  if (!name) return { ok: false, message: "Your name is required." };
+  await sql`UPDATE admins SET name = ${name}, title = ${title} WHERE id = ${admin.id}`;
+  // Refresh the session so the new name shows everywhere straight away.
+  await createSession({ ...admin, name, title });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Profile updated." };
+}
