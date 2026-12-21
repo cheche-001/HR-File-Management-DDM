@@ -93,3 +93,16 @@ CREATE TABLE IF NOT EXISTS activity_log (
 );
 
 CREATE INDEX IF NOT EXISTS employees_search_idx ON employees (lower(full_name), lower(staff_id), lower(coalesce(id_code,'')));
+
+-- Leave reminder emails
+ALTER TABLE leave_records ADD COLUMN IF NOT EXISTS reminder_sent_at timestamptz, ADD COLUMN IF NOT EXISTS resume_sent_at timestamptz;
+CREATE TABLE IF NOT EXISTS email_log (
+  id serial PRIMARY KEY,
+  leave_id int REFERENCES leave_records(id) ON DELETE SET NULL,
+  employee_id int REFERENCES employees(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  recipient text,
+  status text NOT NULL,
+  error text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);

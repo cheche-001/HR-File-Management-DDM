@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Download, CheckCircle2, Paperclip } from "lucide-react";
 import type { DocMeta, Employee } from "@/lib/types";
-import { CONTRACT_TYPES, ID_TYPES, LEAVE_TYPES, MARITAL, RATINGS, RECRUITMENT_CHANNELS } from "@/lib/types";
+import { CONTRACT_TYPES, ID_TYPES, MARITAL, RATINGS, RECRUITMENT_CHANNELS } from "@/lib/types";
 import type { getDossierExtras } from "@/lib/data";
 import {
   addLeave, addQualification, addReview, addTraining, updateExit, updateIdentification, updatePersonal, updateSections,
@@ -13,6 +13,8 @@ import { FileUploader } from "@/components/FileUploader";
 import { DocIcon, DocSlot } from "@/components/DocList";
 import { DeleteButton } from "@/components/DeleteButton";
 import { ExitForm } from "@/components/ExitForm";
+import { LeaveFields } from "@/components/LeaveFields";
+import { fmtISO, leaveInfo } from "@/lib/leave";
 import { StatusBadge, statusLabel } from "@/components/StatusBadge";
 import { fmtDate, fmtMoney, toInputDate } from "@/lib/format";
 
@@ -374,23 +376,16 @@ export function LifecycleTab({ employee: e, docs, extras }: Props) {
               <li key={l.id} className="flex items-center gap-3 py-2">
                 <div className="flex-1">
                   <div className="font-medium">{l.leave_type} · {l.days} day{l.days === 1 ? "" : "s"}</div>
-                  <div className="text-xs text-gray-500">{fmtDate(l.start_date)} – {fmtDate(l.end_date)}{l.notes ? ` · ${l.notes}` : ""}</div>
+                  <div className="text-xs text-gray-500">{fmtDate(l.start_date)} – {fmtDate(l.end_date)} · back {fmtISO(leaveInfo(l).back)}{l.notes ? ` · ${l.notes}` : ""}</div>
                 </div>
-                <span className={`rounded-full px-2 py-0.5 text-xs ${l.status === "Approved" ? "bg-emerald-50 text-emerald-700" : l.status === "Pending" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-600"}`}>{l.status}</span>
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{(() => { const i = leaveInfo(l); return i.phase === "On leave" ? `${i.daysLeft} days left` : i.phase; })()}</span>
                 <DeleteButton table="leave_records" id={l.id} employeeId={e.id} />
               </li>
             ))}
             {extras.leaves.length === 0 && <li className="py-2 text-gray-400">No leave history.</li>}
           </ul>
           <ActionForm action={addLeave.bind(null, e.id)} submitLabel="Record Leave" resetOnSuccess className="mt-4 rounded-lg bg-gray-50 p-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select label="Leave Type" name="leave_type" options={LEAVE_TYPES} required />
-              <Select label="Status" name="status" defaultValue="Approved" options={["Approved", "Pending", "Rejected"]} />
-              <Field label="Start Date" name="start_date" type="date" required />
-              <Field label="End Date" name="end_date" type="date" required />
-              <Field label="Days (optional)" name="days" type="number" hint="Calculated from dates if left blank" />
-              <Field label="Notes" name="notes" />
-            </div>
+            <LeaveFields />
             <p className="mt-2 text-xs text-gray-400">Approved Annual leave is deducted from the balance automatically.</p>
           </ActionForm>
         </Panel>

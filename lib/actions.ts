@@ -7,6 +7,9 @@ import { sql } from "./db";
 import { createSession, destroySession, requireAdmin } from "./auth";
 import { storeOptionalFile, UploadError } from "./files";
 import { STATUSES } from "./types";
+import { daysBetweenInclusive, fmtISO, resumeDate } from "./leave";
+import { runLeaveJobs, syncLeaveStatuses } from "./leave-jobs";
+import { brandedEmail, mailConfig, sendMail } from "./mail";
 
 export type ActionState = { ok: boolean; message: string } | null;
 
@@ -221,32 +224,73 @@ export async function addTraining(employeeId: number, _: ActionState, form: Form
   return { ok: true, message: "Training record added." };
 }
 
-export async function addLeave(employeeId: number, _: ActionState, form: FormData): Promise<ActionState> {
+async function saveLeave(employeeId: number, form: FormData): Promise<ActionState> {
   const admin = await requireAdmin();
   const start = str(form, "start_date");
   const end = str(form, "end_date");
   const type = str(form, "leave_type");
+  if (!employeeId) return { ok: false, message: "Choose a staff member." };
   if (!start || !end || !type) return { ok: false, message: "Leave type, start and end dates are required." };
   if (end < start) return { ok: false, message: "End date is before start date." };
-  const days = Number(str(form, "days")) || Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1;
+  const days = Number(str(form, "days")) || daysBetweenInclusive(start, end);
   const status = str(form, "status") || "Approved";
+  let name = "";
   try {
+    const emp = (await sql`SELECT full_name, status FROM employees WHERE id = ${employeeId}`) as { full_name: string; status: string }[];
+    if (!emp[0]) return { ok: false, message: "Employee not found." };
+    if (emp[0].status === "Resigned" || emp[0].status === "Terminated") return { ok: false, message: "This employee has exited and cannot be put on leave." };
+    name = emp[0].full_name;
+    const overlap = (await sql`SELECT 1 FROM leave_records WHERE employee_id = ${employeeId} AND status = 'Approved'
+      AND start_date <= ${end}::date AND end_date >= ${start}::date`) as unknown[];
+    if (overlap.length && status === "Approved") return { ok: false, message: `${name} already has approved leave overlapping these dates.` };
     await sql`INSERT INTO leave_records (employee_id, leave_type, start_date, end_date, days, status, notes)
       VALUES (${employeeId}, ${type}, ${start}, ${end}, ${days}, ${status}, ${str(form, "notes")})`;
     if (status === "Approved" && type === "Annual") {
       await sql`UPDATE employees SET leave_balance = greatest(leave_balance - ${days}, 0) WHERE id = ${employeeId}`;
     }
-    if (status === "Approved") {
-      await sql`UPDATE employees SET status = 'On Leave', updated_at = now()
-        WHERE id = ${employeeId} AND status = 'Active' AND ${start}::date <= current_date AND ${end}::date >= current_date`;
-    }
     await storeOptionalFile(form, "file", employeeId, "leave", admin.name);
-    await log(employeeId, admin.name, `Recorded ${type} leave (${days} days, ${status})`);
+    await log(employeeId, admin.name, `Recorded ${type} leave ${start} to ${end} (${days} days, ${status})`);
+    await syncLeaveStatuses();
   } catch (e) {
     return fail(e);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Leave recorded." };
+  return { ok: true, message: `${name}: ${type} leave recorded, returning ${fmtISO(resumeDate(end))}.` };
+}
+
+export async function addLeave(employeeId: number, _: ActionState, form: FormData): Promise<ActionState> {
+  return saveLeave(employeeId, form);
+}
+
+/** Used by the Leave Management page, where the staff member is picked in the form. */
+export async function recordLeave(_: ActionState, form: FormData): Promise<ActionState> {
+  return saveLeave(Number(str(form, "employee_id")), form);
+}
+
+export async function runLeaveJobsNow(): Promise<ActionState> {
+  await requireAdmin();
+  const r = await runLeaveJobs();
+  revalidatePath("/", "layout");
+  if (!r.emailConfigured) return { ok: true, message: `Statuses updated. Email is not set up yet, so no reminders were sent.` };
+  const parts = [`${r.reminders} reminder(s)`, `${r.resumeNotices} resume notice(s) sent`];
+  if (r.skipped.length) parts.push(`${r.skipped.length} skipped (no email on file)`);
+  if (r.errors.length) return { ok: false, message: `${parts.join(", ")}. ${r.errors.length} failed: ${r.errors[0]}` };
+  return { ok: true, message: parts.join(", ") + "." };
+}
+
+export async function sendTestEmail(): Promise<ActionState> {
+  const admin = await requireAdmin();
+  if (!mailConfig()) return { ok: false, message: "Email is not set up yet." };
+  try {
+    const { html, text } = brandedEmail("Test email from the DDM HR portal", [
+      `Hello ${admin.name},`,
+      "Email is working. Staff will now receive leave reminders 3 days before their leave ends and a resumption notice on the day they are due back.",
+    ]);
+    await sendMail({ to: admin.email, subject: "DDM HR portal: test email", html, text, cc: "" });
+    return { ok: true, message: `Test email sent to ${admin.email}.` };
+  } catch (e) {
+    return { ok: false, message: `Sending failed: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }
 
 export async function addReview(employeeId: number, _: ActionState, form: FormData): Promise<ActionState> {

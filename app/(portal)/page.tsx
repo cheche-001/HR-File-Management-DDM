@@ -5,9 +5,11 @@ import { Kpis } from "@/components/Kpis";
 import { EmployeeTable, StatusFilters } from "@/components/EmployeeTable";
 import { PageHeader } from "@/components/PageHeader";
 import { fmtDate } from "@/lib/format";
+import { syncLeaveStatuses } from "@/lib/leave-jobs";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
   const { q, status = "All" } = await searchParams;
+  await syncLeaveStatuses();
   const [stats, employees, activity] = await Promise.all([getStats(), listEmployees({ q, status, limit: 10 }), recentActivity(8)]);
   return (
     <>
